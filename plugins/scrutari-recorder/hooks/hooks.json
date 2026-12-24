@@ -1,0 +1,70 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$(uname -s)\" in Linux) os=linux ;; Darwin) os=darwin ;; *) exit 0 ;; esac; recorder=\"${CLAUDE_PLUGIN_ROOT}/libexec/recorder-$os-$(uname -m)\"; [ -x \"$recorder\" ] || exit 0; exec \"$recorder\" hook --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

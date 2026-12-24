@@ -1,0 +1,57 @@
+# Rules enforced by `cargo run -p xtask`. Tighten freely; never loosen to get a green gate.
+
+[file_lengths]
+max_lines = 1000
+
+[forbidden]
+rust = [
+    "todo!(",
+    "unimplemented!(",
+    "unreachable!(",
+    "dbg!(",
+    "TODO",
+    "FIXME",
+    "XXX",
+    "HACK",
+    "allow(clippy::unwrap_used",
+    "allow(clippy::expect_used",
+    "allow(clippy::panic",
+    "allow(clippy::indexing_slicing",
+    "allow(clippy::arithmetic_side_effects",
+    "allow(unsafe_code",
+    "—",
+]
+markdown = ["—"]
+
+[registry]
+index_url = "https://index.crates.io"
+stable_channel_url = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
+
+# Crates that must never appear in another crate's dependency graph, directly or through
+# any other crate. The first entries keep the layers one-way. The rest keep network code
+# out of everything that ships; only xtask may reach the network.
+[boundaries]
+recorder-core = [
+    "recorder-crypto", "recorder-adapters", "recorder-store", "recorder-cli",
+    "ureq", "reqwest", "hyper", "h2", "rustls", "tokio", "async-std", "curl", "isahc",
+    "attohttpc", "tungstenite", "socket2", "mio", "quinn",
+]
+recorder-crypto = [
+    "recorder-adapters", "recorder-store", "recorder-cli",
+    "ureq", "reqwest", "hyper", "h2", "rustls", "tokio", "async-std", "curl", "isahc",
+    "attohttpc", "tungstenite", "socket2", "mio", "quinn",
+]
+recorder-adapters = [
+    "recorder-crypto", "recorder-store", "recorder-cli",
+    "ureq", "reqwest", "hyper", "h2", "rustls", "tokio", "async-std", "curl", "isahc",
+    "attohttpc", "tungstenite", "socket2", "mio", "quinn",
+]
+recorder-store = [
+    "recorder-adapters", "recorder-cli",
+    "ureq", "reqwest", "hyper", "h2", "rustls", "tokio", "async-std", "curl", "isahc",
+    "attohttpc", "tungstenite", "socket2", "mio", "quinn",
+]
+recorder-cli = [
+    "ureq", "reqwest", "hyper", "h2", "rustls", "tokio", "async-std", "curl", "isahc",
+    "attohttpc", "tungstenite", "socket2", "mio", "quinn",
+]

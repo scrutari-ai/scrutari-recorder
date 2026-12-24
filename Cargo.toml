@@ -1,0 +1,69 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/recorder-core",
+    "crates/recorder-crypto",
+    "crates/recorder-adapters",
+    "crates/recorder-store",
+    "crates/recorder-cli",
+    "crates/xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+clap ={ version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+serde = { version = "1.0.230", default-features = false, features = ["derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+toml = "1.2.3"
+semver = "1.0.28"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+thiserror = { version = "2.0.24", default-features = false }
+regex = "1.13.2"
+recorder-core = { path = "crates/recorder-core", version = "0.1.0" }
+recorder-crypto = { path = "crates/recorder-crypto", version = "0.1.0" }
+rustix = { version = "1.1.7", default-features = false, features = ["std", "fs", "process", "system"] }
+recorder-adapters = { path = "crates/recorder-adapters", version = "0.1.0" }
+recorder-store = { path = "crates/recorder-store", version = "0.1.0" }
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+arithmetic_side_effects = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+exit = "deny"
+mem_forget = "deny"
+undocumented_unsafe_blocks = "deny"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+strip = "symbols"
+overflow-checks = true

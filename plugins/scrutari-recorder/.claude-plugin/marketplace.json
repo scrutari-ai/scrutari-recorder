@@ -1,0 +1,12 @@
+{
+  "name": "scrutari",
+  "description": "Plugins from Scrutari AI.",
+  "owner": { "name": "Scrutari AI", "url": "https://scrutari.ai" },
+  "plugins": [
+    {
+      "name": "scrutari-recorder",
+      "source": "./",
+      "description": "Records what Claude did in a session, signs the record, shows it on one page and exports a pack that scrutari-verify checks."
+    }
+  ]
+}

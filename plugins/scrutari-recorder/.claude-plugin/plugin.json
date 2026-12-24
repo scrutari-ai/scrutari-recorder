@@ -1,0 +1,18 @@
+{
+  "name": "scrutari-recorder",
+  "displayName": "Scrutari Recorder",
+  "version": "0.1.0",
+  "description": "Records what Claude did in a session, signs the record, shows it on one page and exports a pack that scrutari-verify checks.",
+  "author": {
+    "name": "Scrutari AI",
+    "url": "https://scrutari.ai"
+  },
+  "homepage": "https://scrutari.ai/recorder",
+  "repository": "https://github.com/scrutari-ai/scrutari-recorder",
+  "license": "Apache-2.0",
+  "keywords": ["audit", "session-record", "evidence", "security"],
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/scrutari-ai/scrutari-recorder#readme",
+  "supportUrl": "https://github.com/scrutari-ai/scrutari-recorder/issues",
+  "privacyPolicyUrl": "https://github.com/scrutari-ai/scrutari-recorder-plugin/blob/main/PRIVACY.md"
+}
