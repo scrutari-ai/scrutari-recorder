@@ -1,6 +1,9 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use recorder_core::label::Label;
+use recorder_core::row::Agent;
 
 #[derive(Debug, Parser)]
 #[command(name = "recorder", version, about = "Flight recorder for AI agents")]
@@ -12,6 +15,14 @@ pub(crate) struct Cli {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum AgentName {
     ClaudeCode,
+}
+
+fn label(text: &str) -> Result<Label, String> {
+    Label::parse(text).map_err(|error| error.to_string())
+}
+
+fn agent(text: &str) -> Result<Agent, String> {
+    Agent::named(label(text)?).ok_or_else(|| "this name belongs to the recorder".to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
@@ -52,6 +63,18 @@ pub(crate) enum Command {
     },
     /// Show the key, the log and which hooks are in place
     Status,
+    /// Run an MCP tool server behind the recorder and record every tool call
+    Mcp {
+        /// A name for the agent that uses the server
+        #[arg(long, value_parser = agent)]
+        agent: Agent,
+        /// A name for the server
+        #[arg(long, value_parser = label)]
+        server: Label,
+        /// The server's own command and its arguments
+        #[arg(last = true, required = true, value_name = "COMMAND")]
+        command: Vec<OsString>,
+    },
 }
 
 impl Command {
@@ -64,6 +87,7 @@ impl Command {
             Self::Verify => "verify",
             Self::Report { .. } => "report",
             Self::Status => "status",
+            Self::Mcp { .. } => "mcp",
         }
     }
 }
@@ -134,6 +158,59 @@ mod tests {
             }
         );
         assert!(Cli::try_parse_from(["recorder", "export"]).is_err());
+    }
+
+    #[test]
+    fn the_proxy_takes_two_names_and_the_command_of_the_server() {
+        let parsed = Cli::try_parse_from([
+            "recorder",
+            "mcp",
+            "--agent",
+            "billing-bot",
+            "--server",
+            "files",
+            "--",
+            "npx",
+            "-y",
+            "server",
+            "--root",
+            "/tmp",
+        ]);
+        let Command::Mcp {
+            agent,
+            server,
+            command,
+        } = parsed.unwrap().command
+        else {
+            panic!("not the mcp command");
+        };
+        assert_eq!(agent.as_str(), "billing-bot");
+        assert_eq!(server.as_str(), "files");
+        assert_eq!(command, ["npx", "-y", "server", "--root", "/tmp"]);
+        for arguments in [
+            &["recorder", "mcp", "--agent", "a", "--server", "s"][..],
+            &["recorder", "mcp", "--agent", "a", "--server", "s", "--"],
+            &["recorder", "mcp", "--server", "s", "--", "cat"],
+            &["recorder", "mcp", "--agent", "a", "--", "cat"],
+            &[
+                "recorder", "mcp", "--agent", "recorder", "--server", "s", "--", "cat",
+            ],
+            &[
+                "recorder",
+                "mcp",
+                "--agent",
+                "Billing Bot",
+                "--server",
+                "s",
+                "--",
+                "cat",
+            ],
+            &[
+                "recorder", "mcp", "--agent", "a", "--server", "a__b", "--", "cat",
+            ],
+        ] {
+            assert!(Cli::try_parse_from(arguments).is_err(), "{arguments:?}");
+        }
     }
 
     #[test]

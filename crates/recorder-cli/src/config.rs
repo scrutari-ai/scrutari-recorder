@@ -15,6 +15,10 @@ const DEFAULT_MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 const DEFAULT_MAX_TRANSCRIPT_BYTES: u64 = 256 * 1024 * 1024;
 const DEFAULT_REPORT_MAX_LISTED: usize = 8;
 const DEFAULT_REPORT_MAX_TEXT_CHARS: usize = 96;
+const DEFAULT_MCP_MAX_MESSAGE_BYTES: u64 = 16 * 1024 * 1024;
+const DEFAULT_MCP_MAX_OPEN_CALLS: usize = 1_024;
+const DEFAULT_MCP_WRITE_BUDGET_MS: u64 = 1_000;
+const DEFAULT_MCP_STOP_WAIT_MS: u64 = 5_000;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConfigError {
@@ -41,6 +45,49 @@ struct FileConfig {
     log: LogSection,
     hook: HookSection,
     report: ReportSection,
+    mcp: McpSection,
+}
+
+/// What the MCP proxy does with a tool call whose row cannot be written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OnWriteFailure {
+    /// The call is not sent to the server and the agent gets an error.
+    #[default]
+    Refuse,
+    /// The call goes through and counts as a missed event.
+    Pass,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct McpSection {
+    on_write_failure: OnWriteFailure,
+    max_message_bytes: u64,
+    max_open_calls: usize,
+    write_budget_ms: u64,
+    stop_wait_ms: u64,
+}
+
+impl Default for McpSection {
+    fn default() -> Self {
+        Self {
+            on_write_failure: OnWriteFailure::default(),
+            max_message_bytes: DEFAULT_MCP_MAX_MESSAGE_BYTES,
+            max_open_calls: DEFAULT_MCP_MAX_OPEN_CALLS,
+            write_budget_ms: DEFAULT_MCP_WRITE_BUDGET_MS,
+            stop_wait_ms: DEFAULT_MCP_STOP_WAIT_MS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct McpConfig {
+    pub(crate) on_write_failure: OnWriteFailure,
+    pub(crate) max_message_bytes: u64,
+    pub(crate) max_open_calls: usize,
+    pub(crate) write_budget: Duration,
+    pub(crate) stop_wait: Duration,
 }
 
 #[derive(Debug, Deserialize)]
@@ -156,6 +203,7 @@ pub(crate) struct Config {
     pub(crate) from_file: bool,
     pub(crate) report_max_listed: usize,
     pub(crate) report_max_text_chars: usize,
+    pub(crate) mcp: McpConfig,
     redaction_rules: Vec<RedactionRule>,
     report_rules: Vec<ReportRule>,
 }
@@ -189,6 +237,21 @@ impl Config {
         if file.hook.budget_ms == 0 {
             return Err(ConfigError::Invalid("hook.budget_ms must be at least 1"));
         }
+        if file.mcp.max_message_bytes == 0 {
+            return Err(ConfigError::Invalid(
+                "mcp.max_message_bytes must be at least 1",
+            ));
+        }
+        if file.mcp.max_open_calls == 0 {
+            return Err(ConfigError::Invalid(
+                "mcp.max_open_calls must be at least 1",
+            ));
+        }
+        if file.mcp.write_budget_ms == 0 {
+            return Err(ConfigError::Invalid(
+                "mcp.write_budget_ms must be at least 1",
+            ));
+        }
         let mut redaction_rules = if file.redaction.use_defaults {
             default_rules()
         } else {
@@ -215,6 +278,13 @@ impl Config {
             from_file,
             report_max_listed: file.report.max_listed,
             report_max_text_chars: file.report.max_text_chars,
+            mcp: McpConfig {
+                on_write_failure: file.mcp.on_write_failure,
+                max_message_bytes: file.mcp.max_message_bytes,
+                max_open_calls: file.mcp.max_open_calls,
+                write_budget: Duration::from_millis(file.mcp.write_budget_ms),
+                stop_wait: Duration::from_millis(file.mcp.stop_wait_ms),
+            },
             redaction_rules,
             report_rules,
         };
@@ -247,7 +317,7 @@ mod tests {
     use recorder_core::content::ContentMode;
     use recorder_crypto::key::SigAlg;
 
-    use super::{Config, ConfigError};
+    use super::{Config, ConfigError, OnWriteFailure};
     use crate::testing::TestDir;
 
     fn parse(text: &str) -> Result<Config, ConfigError> {
@@ -266,6 +336,11 @@ mod tests {
         assert_eq!(config.segment_max_bytes, 64 * 1024 * 1024);
         assert_eq!(config.hook_budget, Duration::from_secs(1));
         assert_eq!(config.max_event_bytes, 16 * 1024 * 1024);
+        assert_eq!(config.mcp.on_write_failure, OnWriteFailure::Refuse);
+        assert_eq!(config.mcp.max_message_bytes, 16 * 1024 * 1024);
+        assert_eq!(config.mcp.max_open_calls, 1024);
+        assert_eq!(config.mcp.write_budget, Duration::from_secs(1));
+        assert_eq!(config.mcp.stop_wait, Duration::from_secs(5));
         assert_eq!(config.redactor().unwrap().redact("nothing secret").count, 0);
     }
 
@@ -295,6 +370,13 @@ mod tests {
             budget_ms = 250
             max_event_bytes = 2048
             max_transcript_bytes = 8192
+
+            [mcp]
+            on_write_failure = "pass"
+            max_message_bytes = 4096
+            max_open_calls = 8
+            write_budget_ms = 50
+            stop_wait_ms = 0
 
             [report]
             use_defaults = false
@@ -330,6 +412,15 @@ mod tests {
             (config.max_event_bytes, config.max_transcript_bytes),
             (2048, 8192)
         );
+        assert_eq!(config.mcp.on_write_failure, OnWriteFailure::Pass);
+        assert_eq!(
+            (config.mcp.max_message_bytes, config.mcp.max_open_calls),
+            (4096, 8)
+        );
+        assert_eq!(
+            (config.mcp.write_budget, config.mcp.stop_wait),
+            (Duration::from_millis(50), Duration::ZERO)
+        );
         let redacted = config.redactor().unwrap().redact("see TICKET-42");
         assert_eq!(redacted.text, "see [REDACTED:ticket]");
     }
@@ -344,6 +435,11 @@ mod tests {
             "[content]\nmode = \"hash\"",
             "[anchor]\nevery = 0",
             "[hook]\nbudget_ms = 0",
+            "[mcp]\non_write_failure = \"block\"",
+            "[mcp]\nmax_message_bytes = 0",
+            "[mcp]\nmax_open_calls = 0",
+            "[mcp]\nwrite_budget_ms = 0",
+            "[mcp]\nrules = []",
             "[anchor]\nalgorithm = \"rsa\"",
             "[[redaction.rules]]\nname = \"Bad Name\"\npattern = \"x\"",
             "[[redaction.rules]]\nname = \"open\"\npattern = \"(\"",

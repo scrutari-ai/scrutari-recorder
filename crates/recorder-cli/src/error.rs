@@ -1,5 +1,6 @@
 use std::io;
 
+use recorder_crypto::digest::NoRandomBytes;
 use recorder_store::error::StoreError;
 
 use crate::config::ConfigError;
@@ -28,4 +29,10 @@ pub(crate) enum CliError {
     ProgramPath(io::Error),
     #[error("output could not be written: {0}")]
     Output(#[from] io::Error),
+    #[error("the session could not be given an id: {0}")]
+    Random(#[from] NoRandomBytes),
+    #[error("no server command was given")]
+    NoServerCommand,
+    #[error("the server could not be started: {0}")]
+    ServerStart(io::Error),
 }

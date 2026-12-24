@@ -8,6 +8,11 @@ about records that can be altered without detection, input that makes the hook
 crash, block the agent or run a command, and secrets that reach the log
 unredacted are all in scope and welcome.
 
+The MCP proxy reads every message between an agent and a tool server as
+untrusted input. Also in scope: a tool call that reaches the server through
+the proxy with no row written for it, and a message the proxy changes, drops
+or reorders.
+
 ## What it does not protect against
 
 - Root or an administrator on the machine.
@@ -16,6 +21,8 @@ unredacted are all in scope and welcome.
 - Someone removing the hook. `recorder status` shows that the hooks are
   missing. It cannot prevent it.
 - Events the agent never sent to the hook.
+- Tool calls that do not pass through the MCP proxy. An agent that can run
+  commands can start a server itself or reach a service another way.
 - A wrong clock on the machine.
 
 ## Supported versions

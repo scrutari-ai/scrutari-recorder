@@ -2,6 +2,8 @@ use recorder_core::content::{Captured, Content, ContentPolicy, Detail};
 use recorder_core::hash::{FingerprintKey, HmacSha256};
 use recorder_core::redact::Redactor;
 use recorder_core::row::{Agent, RowData};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 use serde_json::error::Category;
 
 #[derive(Debug)]
@@ -56,6 +58,29 @@ impl AdapterError {
             column: error.column(),
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Lenient<T> {
+    Is(T),
+    Other(IgnoredAny),
+}
+
+/// A field of the wanted shape, or nothing when the sender put something else there.
+pub(crate) fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(match Lenient::<T>::deserialize(deserializer)? {
+        Lenient::Is(value) => Some(value),
+        Lenient::Other(_) => None,
+    })
+}
+
+pub(crate) fn text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    lenient(deserializer)
 }
 
 pub(crate) fn bounded(mut text: String, max_bytes: usize) -> String {

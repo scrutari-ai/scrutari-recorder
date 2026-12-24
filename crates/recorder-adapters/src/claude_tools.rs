@@ -1,8 +1,7 @@
 use recorder_core::receipt::{ToolClass, ToolInput};
 use serde::Deserialize;
 
-use crate::claude_code::text;
-use crate::event::bounded;
+use crate::event::{bounded, text};
 
 pub const MODES_WITHOUT_PERMISSION_CHECKS: [&str; 1] = ["bypassPermissions"];
 

@@ -4,13 +4,14 @@ A flight recorder for AI agents. It records what an agent did in a session (prom
 
 The log exports as a Scrutari evidence pack, which anyone can check offline with [scrutari-verify](https://github.com/scrutari-ai/scrutari-verify).
 
-Status: records Claude Code sessions, shows what a session did on one page, and exports the record as a pack that scrutari-verify checks. `verify` is not built yet.
+Status: records Claude Code sessions through hooks, and the tool calls any agent makes to a local MCP tool server through a proxy. It shows what a session did on one page and exports the record as a pack that scrutari-verify checks. `verify` is not built yet.
 
 ## Commands
 
 - `recorder install` creates the recorder home and a signing key, copies the program to `~/.local/bin`, and adds the hook to the Claude Code user settings. Everything else in the settings file is kept. `--print-settings` prints the hooks block for managed settings and changes nothing.
 - `recorder uninstall` removes the hook from the Claude Code settings. The key and the log are kept.
 - `recorder hook --agent claude-code` reads one agent event from stdin and appends it to the log. Claude Code runs it. It always exits 0 and prints nothing.
+- `recorder mcp --agent <name> --server <label> -- <command>` runs an MCP tool server behind the recorder and records every tool call and its result. See "MCP proxy" below.
 - `recorder status` shows the key, the log, missed events, and which hooks are in place.
 - `recorder export --out <file>` signs any rows not signed yet and writes the whole log as one evidence pack. It never overwrites a file.
 - `recorder verify` will check a pack with the scrutari-verify library.
@@ -46,7 +47,36 @@ The log is in `~/.scrutari-recorder/log`. A signed entry holds a fingerprint of 
 
 ## Agents
 
-Claude Code and Cowork tasks today. Each agent is read through its own adapter in `recorder-adapters`, so another agent that runs a hook on each event can be added without touching the rest.
+Claude Code and Cowork tasks are recorded through hooks. Each agent is read through its own adapter in `recorder-adapters`, so another agent that runs a hook on each event can be added without touching the rest.
+
+Any other agent, one you built yourself included, can be recorded at its MCP tool servers.
+
+## MCP proxy
+
+`recorder mcp` stands between an agent and one MCP tool server that the agent starts as a local command. In the agent's MCP configuration, put the recorder in front of the server's own command:
+
+```
+recorder mcp --agent billing-bot --server files -- npx -y @modelcontextprotocol/server-filesystem /srv/data
+```
+
+`--agent` and `--server` are names you choose: lower-case letters, digits and hyphens, up to 32 characters. The agent needs no other change.
+
+- Every message passes unchanged, in both directions.
+- Each `tools/call` request and its reply become rows in the same log, under the tool name `mcp__<server>__<tool>`. The row of a call is written before the server gets the call.
+- If that row cannot be written, the call is not sent to the server and the agent gets a JSON-RPC error. The failed write also leaves a gap row. Set `mcp.on_write_failure = "pass"` in `config.toml` to let such a call through with only the gap row.
+- It reads both forms of the protocol: sessions that open with `initialize`, and the 2026-07-28 revision, which has no opening request.
+
+What it does not record: prompts, the model's replies, tool lists, resource reads, and anything the agent does without going through the proxy. An agent that can run commands can reach a service another way. Remote MCP servers are not supported. If the Claude Code hooks are installed too, a call made through the proxy is recorded by both.
+
+Settings, in `config.toml` under `[mcp]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `on_write_failure` | `refuse` | `refuse` or `pass`, as above |
+| `max_message_bytes` | 16777216 | A longer message is not passed on and ends the session |
+| `max_open_calls` | 1024 | Calls that may wait for a reply. One more is refused |
+| `write_budget_ms` | 1000 | Longest wait for the log when one row is written |
+| `stop_wait_ms` | 5000 | How long the server gets to exit after the agent closes |
 
 ## Claude plugin
 

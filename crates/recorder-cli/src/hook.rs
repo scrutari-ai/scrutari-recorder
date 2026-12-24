@@ -199,7 +199,7 @@ fn attach_transcript(
     }
 }
 
-fn ensure_key(home: &RecorderHome, keys: &FileKeyStore, config: &Config) {
+pub(crate) fn ensure_key(home: &RecorderHome, keys: &FileKeyStore, config: &Config) {
     let created = match keys.active() {
         Ok(Some(_)) => return,
         Ok(None) => keys.generate(config.sig_alg),
@@ -210,7 +210,7 @@ fn ensure_key(home: &RecorderHome, keys: &FileKeyStore, config: &Config) {
     }
 }
 
-fn report(home: &RecorderHome, message: &str) {
+pub(crate) fn report(home: &RecorderHome, message: &str) {
     let _ = append_error(home, &identity::now().to_rfc3339(), message);
 }
 

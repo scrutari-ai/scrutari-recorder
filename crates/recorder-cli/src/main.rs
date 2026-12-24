@@ -8,6 +8,8 @@ mod export;
 mod hook;
 mod identity;
 mod install;
+mod mcp;
+mod mcp_relay;
 mod ordered_json;
 mod output;
 mod program;
@@ -18,6 +20,8 @@ mod status;
 mod transcript;
 mod ui;
 
+#[cfg(test)]
+mod mcp_tests;
 #[cfg(test)]
 mod report_tests;
 #[cfg(test)]
@@ -54,6 +58,11 @@ fn main() -> ExitCode {
         Command::Install { print_settings } => finish(install::install(print_settings)),
         Command::Uninstall => finish(install::uninstall()),
         Command::Status => finish(status::status()),
+        Command::Mcp {
+            agent,
+            server,
+            command,
+        } => finish(mcp::run(agent, server, &command)),
         Command::Export { out } => finish(export::export(&out)),
         Command::Report {
             session,

@@ -1,19 +1,48 @@
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::content::Content;
+use crate::label::Label;
 use crate::stored::StoredRow;
 use crate::time::Timestamp;
 
 pub const ROW_VERSION: u8 = 2;
+/// The `source` of a session that was recorded by the MCP proxy.
+pub const SOURCE_MCP_PROXY: &str = "mcp";
 pub const TABLE: &str = "agent_events";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+const RECORDER_NAME: &str = "recorder";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Agent {
     ClaudeCode,
     Kiro,
     CopilotCli,
     Recorder,
+    /// An agent recorded from outside, under the name its operator gave.
+    Named(Label),
+}
+
+impl Agent {
+    /// The recorder's own name is not open to another agent.
+    pub fn named(label: Label) -> Option<Self> {
+        (label.as_str() != RECORDER_NAME).then_some(Self::Named(label))
+    }
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Kiro => "kiro",
+            Self::CopilotCli => "copilot-cli",
+            Self::Recorder => RECORDER_NAME,
+            Self::Named(label) => label.as_str(),
+        }
+    }
+}
+
+impl Serialize for Agent {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -46,6 +75,12 @@ pub struct SessionStart {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -138,7 +173,7 @@ struct Envelope<'a> {
     v: u8,
     kind: RowKind,
     ts: String,
-    agent: Agent,
+    agent: &'a Agent,
     session: &'a str,
     user: &'a str,
     host: &'a str,
@@ -151,7 +186,7 @@ pub fn canonical_row(context: &RowContext, data: &RowData) -> Result<String, Row
         v: ROW_VERSION,
         kind: data.kind(),
         ts: context.timestamp.to_rfc3339(),
-        agent: context.agent,
+        agent: &context.agent,
         session: &context.session,
         user: &context.user,
         host: &context.host,
@@ -172,6 +207,7 @@ mod tests {
         ToolResult, TranscriptDigest, canonical_row, predates_keyed_fingerprints,
     };
     use crate::content::Content;
+    use crate::label::Label;
     use crate::time::Timestamp;
 
     fn context(agent: Agent, session: &str) -> RowContext {
@@ -211,7 +247,7 @@ mod tests {
         let start = RowData::SessionStart(SessionStart {
             agent_version: Some("2.4.1".to_owned()),
             model: Some("model-x".to_owned()),
-            source: None,
+            ..SessionStart::default()
         });
         assert_eq!(
             claude(&start),
@@ -315,6 +351,26 @@ mod tests {
             assert!(predates_keyed_fingerprints(row).unwrap(), "{row}");
         }
         assert!(predates_keyed_fingerprints("not json").is_err());
+    }
+
+    #[test]
+    fn a_proxied_session_names_its_agent_and_its_server() {
+        let agent = Agent::named(Label::parse("billing-bot").unwrap()).unwrap();
+        let start = RowData::SessionStart(SessionStart {
+            agent_version: Some("1.2.0".to_owned()),
+            source: Some("mcp".to_owned()),
+            server: Some("files".to_owned()),
+            client: Some("billing".to_owned()),
+            protocol: Some("2026-07-28".to_owned()),
+            ..SessionStart::default()
+        });
+        assert_eq!(
+            canonical_row(&context(agent, "s-1"), &start).unwrap(),
+            r#"{"v":2,"kind":"session_start","ts":"2026-12-19T14:00:05.123Z","agent":"billing-bot","session":"s-1","user":"dev","host":"mac","cwd":"/repo","data":{"agent_version":"1.2.0","source":"mcp","server":"files","client":"billing","protocol":"2026-07-28"}}"#
+        );
+        assert_eq!(Agent::named(Label::parse("recorder").unwrap()), None);
+        assert_eq!(Agent::ClaudeCode.as_str(), "claude-code");
+        assert_eq!(Agent::CopilotCli.as_str(), "copilot-cli");
     }
 
     #[test]

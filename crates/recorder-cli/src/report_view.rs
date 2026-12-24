@@ -231,7 +231,9 @@ impl Page<'_> {
             .look
             .path(Path::new(&receipt.cwd), self.view.user_home);
         self.field(Mark::Info, "Folder", &self.clean(&folder));
-        self.field(Mark::Info, "Prompts", &receipt.prompts.to_string());
+        if !receipt.tool_calls_only {
+            self.field(Mark::Info, "Prompts", &receipt.prompts.to_string());
+        }
     }
 
     fn activity(&mut self) {
@@ -430,6 +432,10 @@ impl Page<'_> {
     fn not_recorded(&mut self) {
         let receipt = self.view.receipt;
         self.section("Not recorded");
+        if receipt.tool_calls_only {
+            self.note("This session was recorded by the MCP proxy. It sees the calls to one tool server and nothing else the agent did.");
+            self.note("Prompts and permission modes are not recorded.");
+        }
         self.note("The agent's replies are not recorded.");
         self.note("What a command did after it started is not recorded, only the command and how it ended.");
         if !receipt.start_recorded {
@@ -454,7 +460,11 @@ impl Page<'_> {
                 "tool calls have text that could not be read as a tool input.",
             ),
             calls(
-                receipt.calls_without_mode,
+                if receipt.tool_calls_only {
+                    0
+                } else {
+                    receipt.calls_without_mode
+                },
                 "tool call does not say which permission mode it ran under.",
                 "tool calls do not say which permission mode they ran under.",
             ),

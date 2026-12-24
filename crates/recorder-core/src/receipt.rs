@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::row::SOURCE_MCP_PROXY;
 use crate::rules::{OutputSign, RuleKind, RuleSet};
 use crate::stored::{
     KIND_GAP, KIND_PROMPT, KIND_SESSION_START, KIND_SESSION_STOP, KIND_TOOL_CALL, KIND_TOOL_RESULT,
@@ -133,6 +134,8 @@ pub struct Receipt {
     pub ended: Option<String>,
     pub start_recorded: bool,
     pub stop_recorded: bool,
+    /// The session was recorded by the MCP proxy, which sees tool calls and nothing else.
+    pub tool_calls_only: bool,
     pub duration_secs: Option<u64>,
     pub prompts: u64,
     pub tool_calls: u64,
@@ -202,6 +205,7 @@ pub fn summarize(rows: &[SessionRow], options: &ReceiptOptions<'_>) -> Receipt {
                     .take()
                     .or_else(|| row.data.agent_version.clone());
                 receipt.model = receipt.model.take().or_else(|| row.data.model.clone());
+                receipt.tool_calls_only |= row.data.source.as_deref() == Some(SOURCE_MCP_PROXY);
             }
             KIND_PROMPT => receipt.prompts = receipt.prompts.saturating_add(1),
             KIND_TOOL_CALL => note_call(&mut receipt, &mut working, entry, &results, options),

@@ -5,6 +5,7 @@ pub mod chain;
 pub mod content;
 pub mod hash;
 pub mod hex;
+pub mod label;
 pub mod pack;
 pub mod receipt;
 pub mod redact;

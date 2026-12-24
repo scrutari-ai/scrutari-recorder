@@ -28,13 +28,17 @@ impl HmacSha256 for AwsLcHmacSha256 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the system gave no random bytes for a fingerprint key")]
+#[error("the system gave no random bytes")]
 pub struct NoRandomBytes;
 
+pub fn random_bytes<const LENGTH: usize>() -> Result<[u8; LENGTH], NoRandomBytes> {
+    let mut bytes = [0u8; LENGTH];
+    fill(&mut bytes).map_err(|_| NoRandomBytes)?;
+    Ok(bytes)
+}
+
 pub fn new_fingerprint_key() -> Result<FingerprintKey, NoRandomBytes> {
-    let mut key = [0u8; FINGERPRINT_KEY_LEN];
-    fill(&mut key).map_err(|_| NoRandomBytes)?;
-    Ok(key)
+    random_bytes::<FINGERPRINT_KEY_LEN>()
 }
 
 fn to_digest(output: &[u8]) -> Digest {

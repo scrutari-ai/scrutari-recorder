@@ -1,10 +1,9 @@
 use recorder_core::hash::HmacSha256;
 use recorder_core::row::{Agent, Prompt, RowData, SessionStart, SessionStop, ToolCall, ToolResult};
-use serde::de::IgnoredAny;
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use serde_json::value::RawValue;
 
-use crate::event::{AdapterError, AgentEvent, Capture, bounded};
+use crate::event::{AdapterError, AgentEvent, Capture, bounded, text};
 
 pub const RECORDED_EVENTS: [&str; 6] = [
     "SessionStart",
@@ -54,20 +53,6 @@ struct HookInput<'a> {
     reason: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum TextOrOther {
-    Text(String),
-    Other(IgnoredAny),
-}
-
-pub(crate) fn text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    Ok(match TextOrOther::deserialize(deserializer)? {
-        TextOrOther::Text(text) => Some(text),
-        TextOrOther::Other(_) => None,
-    })
-}
-
 pub fn parse<M: HmacSha256>(
     input: &[u8],
     capture: &Capture<'_, M>,
@@ -103,9 +88,9 @@ pub fn parse<M: HmacSha256>(
     };
     let data = match name {
         "SessionStart" => RowData::SessionStart(SessionStart {
-            agent_version: None,
             model: label(event.model),
             source: label(event.source),
+            ..SessionStart::default()
         }),
         "UserPromptSubmit" => RowData::Prompt(Prompt {
             content: content(event.prompt.as_deref().unwrap_or_default()),
