@@ -52,7 +52,7 @@ pub(crate) fn place(
         copied: false,
         on_path: false,
     };
-    if running.parent().is_some_and(&is_on_path) {
+    if running.parent().is_some_and(is_on_path) {
         return Ok(Placement {
             on_path: true,
             ..stays

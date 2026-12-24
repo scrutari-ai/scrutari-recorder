@@ -126,7 +126,7 @@ pub(crate) fn run_install(request: &InstallRequest, out: &mut impl Write) -> Res
     }
 
     if !placement.on_path {
-        let folder = placement.program.parent().map_or_default(&shown);
+        let folder = placement.program.parent().map_or_default(shown);
         let detail = format!("{folder} is not on your PATH yet");
         emit(out, &look.item(Mark::Attention, "PATH", &detail))?;
         let hint = look.command(&program::path_hint(request.shell.as_deref()));
