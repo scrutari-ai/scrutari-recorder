@@ -36,6 +36,7 @@ const MAX_CWD_CHARS: usize = 4_096;
 pub(crate) struct Names {
     pub(crate) agent: Agent,
     pub(crate) server: Label,
+    pub(crate) run: Option<Label>,
     pub(crate) user: String,
     pub(crate) host: String,
     pub(crate) cwd: String,
@@ -69,11 +70,17 @@ pub(crate) struct Recording {
     state: Mutex<State>,
 }
 
-pub(crate) fn run(agent: Agent, server: Label, command: &[OsString]) -> Result<(), CliError> {
+pub(crate) fn run(
+    agent: Agent,
+    server: Label,
+    run: Option<Label>,
+    command: &[OsString],
+) -> Result<(), CliError> {
     let (program, arguments) = command.split_first().ok_or(CliError::NoServerCommand)?;
     let names = Names {
         agent,
         server,
+        run,
         user: identity::user_name(),
         host: identity::host_name(),
         cwd: working_directory(),
@@ -131,7 +138,8 @@ impl Recording {
         }
         if !state.started {
             state.started = true;
-            self.write(mcp::session_start(&self.names.server, client), None);
+            let run = self.names.run.as_ref();
+            self.write(mcp::session_start(&self.names.server, run, client), None);
         }
         let Some(call) = call else {
             return Step::Forward;

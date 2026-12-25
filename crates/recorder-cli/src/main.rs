@@ -17,6 +17,7 @@ mod report;
 mod report_view;
 mod settings;
 mod status;
+mod steps;
 mod transcript;
 mod ui;
 
@@ -24,6 +25,8 @@ mod ui;
 mod mcp_tests;
 #[cfg(test)]
 mod report_tests;
+#[cfg(test)]
+mod steps_tests;
 #[cfg(test)]
 mod testing;
 
@@ -61,8 +64,10 @@ fn main() -> ExitCode {
         Command::Mcp {
             agent,
             server,
+            run,
             command,
-        } => finish(mcp::run(agent, server, &command)),
+        } => finish(mcp::run(agent, server, run, &command)),
+        Command::Steps { session, run } => finish(steps::steps(session, run.as_ref())),
         Command::Export { out } => finish(export::export(&out)),
         Command::Report {
             session,

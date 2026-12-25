@@ -16,6 +16,7 @@ Status: records Claude Code sessions through hooks, and the tool calls any agent
 - `recorder export --out <file>` signs any rows not signed yet and writes the whole log as one evidence pack. It never overwrites a file.
 - `recorder verify` will check a pack with the scrutari-verify library.
 - `recorder report` shows on one page what the latest session did: commands, files, whether tests, builds and linters ran, what deserves a second look, and what was not recorded. `--share` prints the form for someone else, which holds no prompt text, command text, file name or output. `--list` shows the sessions and `--session <id>` picks one.
+- `recorder steps` prints what a session did, step by step, as JSON lines: each prompt, tool call and tool result, in the order they were recorded, with the text kept beside the log. `--session <id>` picks a session and `--run <id>` prints every session of one run as one list. With neither, it prints the latest session, or its whole run. A text is printed only when its fingerprint is the one in the signed row. The output holds recorded text, so treat it like the log itself.
 
 ## Try it
 
@@ -60,6 +61,15 @@ recorder mcp --agent billing-bot --server files -- npx -y @modelcontextprotocol/
 ```
 
 `--agent` and `--server` are names you choose: lower-case letters, digits and hyphens, up to 32 characters. The agent needs no other change.
+
+Each `recorder mcp` is one session. An agent with several tool servers has one session for each. To join them, the agent gives every server of one run the same `--run <id>`, an id of the same form that it makes anew for each run:
+
+```
+recorder mcp --agent billing-bot --server files --run 7f3a9c -- npx -y @modelcontextprotocol/server-filesystem /srv/data
+recorder mcp --agent billing-bot --server ops --run 7f3a9c -- ops-tools
+```
+
+`recorder report --list` then shows the run beside each session, and `recorder steps --run 7f3a9c` prints the calls to both servers in the order they happened.
 
 - Every message passes unchanged, in both directions.
 - Each `tools/call` request and its reply become rows in the same log, under the tool name `mcp__<server>__<tool>`. The row of a call is written before the server gets the call.

@@ -71,9 +71,21 @@ pub(crate) enum Command {
         /// A name for the server
         #[arg(long, value_parser = label)]
         server: Label,
+        /// One id shared by every server of one agent run, so their sessions can be joined
+        #[arg(long, value_parser = label)]
+        run: Option<Label>,
         /// The server's own command and its arguments
         #[arg(last = true, required = true, value_name = "COMMAND")]
         command: Vec<OsString>,
+    },
+    /// Print the steps of a recorded session or run as JSON lines, with the kept text
+    Steps {
+        /// The session to print. The latest session or run when neither is given
+        #[arg(long, conflicts_with = "run")]
+        session: Option<String>,
+        /// Print every session of this run, in the order things happened
+        #[arg(long, value_parser = label)]
+        run: Option<Label>,
     },
 }
 
@@ -88,6 +100,7 @@ impl Command {
             Self::Report { .. } => "report",
             Self::Status => "status",
             Self::Mcp { .. } => "mcp",
+            Self::Steps { .. } => "steps",
         }
     }
 }
@@ -179,6 +192,7 @@ mod tests {
         let Command::Mcp {
             agent,
             server,
+            run,
             command,
         } = parsed.unwrap().command
         else {
@@ -186,7 +200,15 @@ mod tests {
         };
         assert_eq!(agent.as_str(), "billing-bot");
         assert_eq!(server.as_str(), "files");
+        assert_eq!(run, None);
         assert_eq!(command, ["npx", "-y", "server", "--root", "/tmp"]);
+        let with_run = Cli::try_parse_from([
+            "recorder", "mcp", "--agent", "a", "--server", "s", "--run", "run-7", "--", "cat",
+        ]);
+        let Command::Mcp { run, .. } = with_run.unwrap().command else {
+            panic!("not the mcp command");
+        };
+        assert_eq!(run.unwrap().as_str(), "run-7");
         for arguments in [
             &["recorder", "mcp", "--agent", "a", "--server", "s"][..],
             &["recorder", "mcp", "--agent", "a", "--server", "s", "--"],
@@ -208,9 +230,33 @@ mod tests {
             &[
                 "recorder", "mcp", "--agent", "a", "--server", "a__b", "--", "cat",
             ],
+            &[
+                "recorder", "mcp", "--agent", "a", "--server", "s", "--run", "Run 7", "--", "cat",
+            ],
         ] {
             assert!(Cli::try_parse_from(arguments).is_err(), "{arguments:?}");
         }
+    }
+
+    #[test]
+    fn steps_take_a_session_or_a_run() {
+        let parse = |arguments: &[&str]| Cli::try_parse_from(arguments).unwrap().command;
+        let latest = parse(&["recorder", "steps"]);
+        assert_eq!(
+            latest,
+            Command::Steps {
+                session: None,
+                run: None
+            }
+        );
+        assert_eq!(latest.name(), "steps");
+        let Command::Steps { session, run } = parse(&["recorder", "steps", "--run", "run-7"])
+        else {
+            panic!("not the steps command");
+        };
+        assert_eq!((session, run.unwrap().as_str()), (None, "run-7"));
+        let both = ["recorder", "steps", "--session", "abc", "--run", "run-7"];
+        assert!(Cli::try_parse_from(both).is_err());
     }
 
     #[test]

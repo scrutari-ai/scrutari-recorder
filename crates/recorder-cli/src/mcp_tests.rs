@@ -79,6 +79,7 @@ impl Run {
         let names = Names {
             agent: Agent::named(Label::parse("billing-bot").unwrap()).unwrap(),
             server: Label::parse("files").unwrap(),
+            run: None,
             user: "dev".to_owned(),
             host: "mac".to_owned(),
             cwd: "/repo".to_owned(),

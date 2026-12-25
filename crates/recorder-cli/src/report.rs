@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use recorder_adapters::claude_tools::{MODES_WITHOUT_PERMISSION_CHECKS, tool_class, tool_input};
 use recorder_core::receipt::{CallInput, ReceiptOptions, SessionRow, ToolClass, summarize};
 use recorder_core::rules::{RuleError, RuleSet};
-use recorder_core::stored::{KIND_GAP, KIND_PROMPT, KIND_TOOL_CALL, KIND_TOOL_RESULT, StoredRow};
+use recorder_core::stored::{
+    KIND_GAP, KIND_PROMPT, KIND_SESSION_START, KIND_TOOL_CALL, KIND_TOOL_RESULT, StoredRow,
+};
 use recorder_crypto::digest::AwsLcHmacSha256;
 use recorder_store::detail::{DetailRecord, visit_details};
 use recorder_store::home::RecorderHome;
@@ -24,6 +26,8 @@ pub(crate) enum ReportError {
     NoSessions,
     #[error("session {0} is not in the log; `recorder report --list` shows the sessions")]
     UnknownSession(String),
+    #[error("run {0} is not in the log; `recorder report --list` shows the runs")]
+    UnknownRun(String),
     #[error(transparent)]
     Rule(#[from] RuleError),
 }
@@ -42,6 +46,8 @@ pub(crate) struct ReportRequest {
 pub(crate) struct SessionLine {
     pub(crate) id: String,
     pub(crate) agent: String,
+    /// The run the session says it belongs to, from its first row.
+    pub(crate) run: Option<String>,
     pub(crate) started: String,
     pub(crate) first_seq: i64,
     pub(crate) last_seq: i64,
@@ -106,6 +112,9 @@ impl LogIndex {
         };
         line.last_seq = chain_seq;
         line.entries = line.entries.saturating_add(1);
+        if row.kind == KIND_SESSION_START && line.run.is_none() {
+            line.run.clone_from(&row.data.run);
+        }
         match row.kind.as_str() {
             KIND_PROMPT => line.prompts = line.prompts.saturating_add(1),
             KIND_TOOL_CALL => line.tool_calls = line.tool_calls.saturating_add(1),
@@ -146,6 +155,10 @@ impl LogIndex {
         }
         keys
     }
+}
+
+pub(crate) fn recorded_sessions(home: &RecorderHome) -> Result<Vec<SessionLine>, CliError> {
+    Ok(LogIndex::read(home)?.sessions)
 }
 
 fn session_rows(home: &RecorderHome, line: &SessionLine) -> Result<Vec<SessionRow>, CliError> {

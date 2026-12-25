@@ -236,13 +236,14 @@ pub fn tool_name(server: &Label, tool: &str) -> String {
     [TOOL_PREFIX, server.as_str(), TOOL_SEPARATOR, tool].concat()
 }
 
-pub fn session_start(server: &Label, client: ClientStated) -> RowData {
+pub fn session_start(server: &Label, run: Option<&Label>, client: ClientStated) -> RowData {
     RowData::SessionStart(SessionStart {
         agent_version: client.version,
         source: Some(SOURCE_MCP_PROXY.to_owned()),
         server: Some(server.as_str().to_owned()),
         client: client.name,
         protocol: client.protocol,
+        run: run.map(|run| run.as_str().to_owned()),
         ..SessionStart::default()
     })
 }
@@ -484,11 +485,27 @@ mod tests {
         assert_eq!(stored.call_id.as_deref(), Some("7"));
         assert_eq!(stored.ok, Some(false));
 
-        let RowData::SessionStart(start) = session_start(&files(), ClientStated::default()) else {
+        let RowData::SessionStart(start) = session_start(&files(), None, ClientStated::default())
+        else {
             panic!("not a session start row");
         };
         assert_eq!(start.source.as_deref(), Some("mcp"));
         assert_eq!(start.server.as_deref(), Some("files"));
+        assert_eq!(start.run, None);
+        let run = Label::parse("run-7").unwrap();
+        let RowData::SessionStart(joined) =
+            session_start(&files(), Some(&run), ClientStated::default())
+        else {
+            panic!("not a session start row");
+        };
+        assert_eq!(joined.run.as_deref(), Some("run-7"));
+        let written = serde_json::to_string(&RowData::SessionStart(joined)).unwrap();
+        assert!(written.contains(r#""run":"run-7""#), "{written}");
+        assert!(
+            !serde_json::to_string(&RowData::SessionStart(start))
+                .unwrap()
+                .contains("run")
+        );
     }
 
     #[test]

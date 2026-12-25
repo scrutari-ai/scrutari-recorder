@@ -33,6 +33,7 @@ pub struct StoredData {
     pub agent_version: Option<String>,
     pub model: Option<String>,
     pub source: Option<String>,
+    pub run: Option<String>,
     pub content: Option<StoredContent>,
     pub input: Option<StoredContent>,
     pub output: Option<StoredContent>,

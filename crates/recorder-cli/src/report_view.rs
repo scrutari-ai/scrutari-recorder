@@ -578,7 +578,7 @@ pub(crate) fn render_sessions(sessions: &[SessionLine], look: Look) -> String {
     let mut text = look.banner();
     text.push_str(&look.section("Sessions"));
     for line in sessions.iter().rev() {
-        let detail = format!(
+        let mut detail = format!(
             "{}, {}, {}, {}, {}",
             clean(&line.agent, 32),
             when(&line.started),
@@ -586,6 +586,10 @@ pub(crate) fn render_sessions(sessions: &[SessionLine], look: Look) -> String {
             counted(line.prompts, "prompt", "prompts"),
             counted(line.tool_calls, "tool call", "tool calls")
         );
+        if let Some(run) = &line.run {
+            detail.push_str(", run ");
+            detail.push_str(&clean(run, 32));
+        }
         text.push_str(&look.field(Mark::Info, &clean(&line.id, 64), &detail));
     }
     let hint = format!(
