@@ -78,6 +78,15 @@ pub(crate) enum Command {
         #[arg(last = true, required = true, value_name = "COMMAND")]
         command: Vec<OsString>,
     },
+    /// Record the prompt an agent was given. The text is read from standard input
+    Prompt {
+        /// The name of the agent, the same one it gives to `recorder mcp`
+        #[arg(long, value_parser = agent)]
+        agent: Agent,
+        /// The run the prompt belongs to, the same id it gives to `recorder mcp`
+        #[arg(long, value_parser = label)]
+        run: Option<Label>,
+    },
     /// Print the steps of a recorded session or run as JSON lines, with the kept text
     Steps {
         /// The session to print. The latest session or run when neither is given
@@ -100,6 +109,7 @@ impl Command {
             Self::Report { .. } => "report",
             Self::Status => "status",
             Self::Mcp { .. } => "mcp",
+            Self::Prompt { .. } => "prompt",
             Self::Steps { .. } => "steps",
         }
     }
@@ -233,6 +243,27 @@ mod tests {
             &[
                 "recorder", "mcp", "--agent", "a", "--server", "s", "--run", "Run 7", "--", "cat",
             ],
+        ] {
+            assert!(Cli::try_parse_from(arguments).is_err(), "{arguments:?}");
+        }
+    }
+
+    #[test]
+    fn the_prompt_command_needs_the_name_of_the_agent() {
+        let parsed = Cli::try_parse_from(["recorder", "prompt", "--agent", "billing-bot"]);
+        let Command::Prompt { agent, run } = parsed.unwrap().command else {
+            panic!("not the prompt command");
+        };
+        assert_eq!((agent.as_str(), run), ("billing-bot", None));
+        let with_run = ["recorder", "prompt", "--agent", "a", "--run", "run-7"];
+        let Command::Prompt { run, .. } = Cli::try_parse_from(with_run).unwrap().command else {
+            panic!("not the prompt command");
+        };
+        assert_eq!(run.unwrap().as_str(), "run-7");
+        for arguments in [
+            &["recorder", "prompt"][..],
+            &["recorder", "prompt", "--agent", "recorder"],
+            &["recorder", "prompt", "--agent", "a", "--run", "Run 7"],
         ] {
             assert!(Cli::try_parse_from(arguments).is_err(), "{arguments:?}");
         }

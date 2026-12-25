@@ -48,6 +48,7 @@ pub(crate) struct SessionLine {
     pub(crate) agent: String,
     /// The run the session says it belongs to, from its first row.
     pub(crate) run: Option<String>,
+    pub(crate) source: Option<String>,
     pub(crate) started: String,
     pub(crate) first_seq: i64,
     pub(crate) last_seq: i64,
@@ -114,6 +115,7 @@ impl LogIndex {
         line.entries = line.entries.saturating_add(1);
         if row.kind == KIND_SESSION_START && line.run.is_none() {
             line.run.clone_from(&row.data.run);
+            line.source.clone_from(&row.data.source);
         }
         match row.kind.as_str() {
             KIND_PROMPT => line.prompts = line.prompts.saturating_add(1),

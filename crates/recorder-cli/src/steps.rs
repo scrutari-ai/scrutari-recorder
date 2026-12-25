@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 
 use recorder_core::label::Label;
+use recorder_core::row::SOURCE_AGENT;
 use recorder_core::stored::{
     KIND_GAP, KIND_PROMPT, KIND_TOOL_CALL, KIND_TOOL_RESULT, StoredContent, StoredRow,
 };
@@ -40,6 +41,8 @@ enum TextState {
 struct Step {
     chain_seq: i64,
     row: StoredRow,
+    /// The agent reported this step itself. The recorder did not see it happen.
+    reported_by_agent: bool,
     text: Option<String>,
     state: Option<TextState>,
 }
@@ -51,6 +54,8 @@ struct StepLine<'a> {
     agent: &'a str,
     session: &'a str,
     kind: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    reported_by_agent: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -140,18 +145,23 @@ fn read_steps(home: &RecorderHome, chosen: &[&SessionLine]) -> Result<Vec<Step>,
         let Ok(stored) = StoredRow::parse(&row.canonical) else {
             return;
         };
-        let spoken = matches!(
-            stored.kind.as_str(),
-            KIND_PROMPT | KIND_TOOL_CALL | KIND_TOOL_RESULT
-        ) && chosen.iter().any(|line| line.id == stored.session);
+        let session = chosen.iter().find(|line| line.id == stored.session);
+        let spoken = session.is_some()
+            && matches!(
+                stored.kind.as_str(),
+                KIND_PROMPT | KIND_TOOL_CALL | KIND_TOOL_RESULT
+            );
         let gap_inside = stored.kind == KIND_GAP
             && chosen
                 .iter()
                 .any(|line| row.chain_seq > line.first_seq && row.chain_seq < line.last_seq);
         if spoken || gap_inside {
+            let reported_by_agent =
+                session.is_some_and(|line| line.source.as_deref() == Some(SOURCE_AGENT));
             steps.push(Step {
                 chain_seq: row.chain_seq,
                 row: stored,
+                reported_by_agent,
                 text: None,
                 state: None,
             });
@@ -214,6 +224,7 @@ fn step_line(number: u64, step: &Step) -> StepLine<'_> {
         agent: &row.agent,
         session: &row.session,
         kind: &row.kind,
+        reported_by_agent: step.reported_by_agent,
         tool: row.data.tool.as_deref(),
         call_id: row.data.call_id.as_deref(),
         ok: row.data.ok,

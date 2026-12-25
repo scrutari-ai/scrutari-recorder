@@ -8,11 +8,13 @@ mod export;
 mod hook;
 mod identity;
 mod install;
+mod journal;
 mod mcp;
 mod mcp_relay;
 mod ordered_json;
 mod output;
 mod program;
+mod prompt;
 mod report;
 mod report_view;
 mod settings;
@@ -23,6 +25,8 @@ mod ui;
 
 #[cfg(test)]
 mod mcp_tests;
+#[cfg(test)]
+mod prompt_tests;
 #[cfg(test)]
 mod report_tests;
 #[cfg(test)]
@@ -67,6 +71,7 @@ fn main() -> ExitCode {
             run,
             command,
         } => finish(mcp::run(agent, server, run, &command)),
+        Command::Prompt { agent, run } => finish(prompt::run(agent, run.as_ref())),
         Command::Steps { session, run } => finish(steps::steps(session, run.as_ref())),
         Command::Export { out } => finish(export::export(&out)),
         Command::Report {

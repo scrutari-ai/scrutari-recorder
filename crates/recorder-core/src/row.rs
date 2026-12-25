@@ -8,6 +8,8 @@ use crate::time::Timestamp;
 pub const ROW_VERSION: u8 = 2;
 /// The `source` of a session that was recorded by the MCP proxy.
 pub const SOURCE_MCP_PROXY: &str = "mcp";
+/// The session holds what an agent reported about itself. The recorder did not see it.
+pub const SOURCE_AGENT: &str = "agent";
 pub const TABLE: &str = "agent_events";
 
 const RECORDER_NAME: &str = "recorder";

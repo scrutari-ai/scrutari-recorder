@@ -12,6 +12,7 @@ Status: records Claude Code sessions through hooks, and the tool calls any agent
 - `recorder uninstall` removes the hook from the Claude Code settings. The key and the log are kept.
 - `recorder hook --agent claude-code` reads one agent event from stdin and appends it to the log. Claude Code runs it. It always exits 0 and prints nothing.
 - `recorder mcp --agent <name> --server <label> -- <command>` runs an MCP tool server behind the recorder and records every tool call and its result. See "MCP proxy" below.
+- `recorder prompt --agent <name>` records the prompt an agent was given, read from standard input. It is for agents recorded through the proxy, which sees tool calls and not the prompt. See "MCP proxy" below.
 - `recorder status` shows the key, the log, missed events, and which hooks are in place.
 - `recorder export --out <file>` signs any rows not signed yet and writes the whole log as one evidence pack. It never overwrites a file.
 - `recorder verify` will check a pack with the scrutari-verify library.
@@ -71,12 +72,20 @@ recorder mcp --agent billing-bot --server ops --run 7f3a9c -- ops-tools
 
 `recorder report --list` then shows the run beside each session, and `recorder steps --run 7f3a9c` prints the calls to both servers in the order they happened.
 
+The proxy does not see what the agent was asked. The agent can hand that over itself, before it acts on it:
+
+```
+printf '%s' "$PROMPT" | recorder prompt --agent billing-bot --run 7f3a9c
+```
+
+The prompt becomes a short session of the run, handled like every other text: redacted, fingerprinted, and kept beside the log only when the content settings allow it. The recorder did not see the prompt arrive, so the session start row says `source: agent`, and `recorder steps` marks the step with `reported_by_agent`. The command fails, and records nothing, when the prompt is empty, is not UTF-8 text, or is longer than `hook.max_event_bytes`.
+
 - Every message passes unchanged, in both directions.
 - Each `tools/call` request and its reply become rows in the same log, under the tool name `mcp__<server>__<tool>`. The row of a call is written before the server gets the call.
 - If that row cannot be written, the call is not sent to the server and the agent gets a JSON-RPC error. The failed write also leaves a gap row. Set `mcp.on_write_failure = "pass"` in `config.toml` to let such a call through with only the gap row.
 - It reads both forms of the protocol: sessions that open with `initialize`, and the 2026-07-28 revision, which has no opening request.
 
-What it does not record: prompts, the model's replies, tool lists, resource reads, and anything the agent does without going through the proxy. An agent that can run commands can reach a service another way. Remote MCP servers are not supported. If the Claude Code hooks are installed too, a call made through the proxy is recorded by both.
+What it does not record: the model's replies, tool lists, resource reads, a prompt the agent does not hand over, and anything the agent does without going through the proxy. An agent that can run commands can reach a service another way. Remote MCP servers are not supported. If the Claude Code hooks are installed too, a call made through the proxy is recorded by both.
 
 Settings, in `config.toml` under `[mcp]`:
 

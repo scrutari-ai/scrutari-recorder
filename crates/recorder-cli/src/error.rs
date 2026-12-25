@@ -6,6 +6,7 @@ use recorder_store::error::StoreError;
 use crate::config::ConfigError;
 use crate::export::ExportError;
 use crate::program::ProgramError;
+use crate::prompt::PromptError;
 use crate::report::ReportError;
 use crate::settings::SettingsError;
 
@@ -23,6 +24,8 @@ pub(crate) enum CliError {
     Export(#[from] ExportError),
     #[error(transparent)]
     Report(#[from] ReportError),
+    #[error(transparent)]
+    Prompt(#[from] PromptError),
     #[error("the Claude Code data directory is not known: set HOME or CLAUDE_CONFIG_DIR")]
     NoClaudeDir,
     #[error("the path of this program could not be read: {0}")]

@@ -7,30 +7,23 @@ use std::io;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use recorder_adapters::event::Capture;
 use recorder_adapters::mcp::{self, AgentLine, MessageId};
 use recorder_core::content::Detail;
-use recorder_core::hex::lower_hex;
 use recorder_core::label::Label;
-use recorder_core::redact::Redactor;
-use recorder_core::row::{Agent, RowContext, RowData};
-use recorder_crypto::digest::{AwsLcHmacSha256, new_fingerprint_key, random_bytes};
+use recorder_core::row::{Agent, RowData};
 use recorder_store::home::RecorderHome;
-use recorder_store::keys::FileKeyStore;
-use recorder_store::log::{AnchorOutcome, Entry, EventLog, note_missed_event};
+use recorder_store::log::note_missed_event;
 
-use crate::config::{Config, McpConfig, OnWriteFailure};
+use crate::config::{McpConfig, OnWriteFailure};
 use crate::error::CliError;
-use crate::hook::{ensure_key, report};
-use crate::{identity, mcp_relay};
+use crate::hook::report;
+use crate::journal::{Journal, Origin};
+use crate::mcp_relay;
 
 pub(crate) const AGENT_CLOSED: &str = "agent_closed";
 pub(crate) const SERVER_EXITED: &str = "server_exited";
 pub(crate) const MESSAGE_TOO_LONG: &str = "message_too_long";
 pub(crate) const UNREADABLE_MESSAGE: &str = "unreadable_message";
-
-const SESSION_ID_BYTES: usize = 16;
-const MAX_CWD_CHARS: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Names {
@@ -62,11 +55,9 @@ struct State {
 
 #[derive(Debug)]
 pub(crate) struct Recording {
-    home: RecorderHome,
-    config: Config,
-    redactor: Redactor,
-    keys: FileKeyStore,
-    names: Names,
+    journal: Journal,
+    server: Label,
+    run: Option<Label>,
     state: Mutex<State>,
 }
 
@@ -77,14 +68,15 @@ pub(crate) fn run(
     command: &[OsString],
 ) -> Result<(), CliError> {
     let (program, arguments) = command.split_first().ok_or(CliError::NoServerCommand)?;
+    let origin = Origin::here(agent)?;
     let names = Names {
-        agent,
+        agent: origin.agent,
         server,
         run,
-        user: identity::user_name(),
-        host: identity::host_name(),
-        cwd: working_directory(),
-        session: lower_hex(&random_bytes::<SESSION_ID_BYTES>()?),
+        user: origin.user,
+        host: origin.host,
+        cwd: origin.cwd,
+        session: origin.session,
     };
     let recording = Recording::open(RecorderHome::from_environment()?, names)?;
     let server = Command::new(program)
@@ -97,32 +89,25 @@ pub(crate) fn run(
     Ok(())
 }
 
-fn working_directory() -> String {
-    std::env::current_dir().map_or_else(
-        |_| String::new(),
-        |path| path.to_string_lossy().chars().take(MAX_CWD_CHARS).collect(),
-    )
-}
-
 impl Recording {
     pub(crate) fn open(home: RecorderHome, names: Names) -> Result<Self, CliError> {
-        home.prepare()?;
-        let config = Config::load(&home.config_path())?;
-        let redactor = config.redactor()?;
-        let keys = FileKeyStore::new(home.keys_dir());
-        ensure_key(&home, &keys, &config);
+        let origin = Origin {
+            agent: names.agent,
+            user: names.user,
+            host: names.host,
+            cwd: names.cwd,
+            session: names.session,
+        };
         Ok(Self {
-            home,
-            config,
-            redactor,
-            keys,
-            names,
+            journal: Journal::open(home, origin)?,
+            server: names.server,
+            run: names.run,
             state: Mutex::new(State::default()),
         })
     }
 
     pub(crate) const fn limits(&self) -> McpConfig {
-        self.config.mcp
+        self.journal.config().mcp
     }
 
     pub(crate) fn on_agent_line(&self, line: &[u8]) -> Step {
@@ -138,28 +123,28 @@ impl Recording {
         }
         if !state.started {
             state.started = true;
-            let run = self.names.run.as_ref();
-            self.write(mcp::session_start(&self.names.server, run, client), None);
+            let start = mcp::session_start(&self.server, self.run.as_ref(), client);
+            self.write(start, None);
         }
         let Some(call) = call else {
             return Step::Forward;
         };
-        if state.open.len() >= self.config.mcp.max_open_calls {
+        if state.open.len() >= self.limits().max_open_calls {
             report(
-                &self.home,
+                self.journal.home(),
                 "a tool call was refused: too many calls wait for a reply",
             );
             return Step::Answer(mcp::refusal(call.raw_id));
         }
-        let written = self.capture().is_some_and(|capture| {
-            let (row, detail) = mcp::tool_call(&self.names.server, &call, &capture);
+        let written = self.journal.capture().is_some_and(|capture| {
+            let (row, detail) = mcp::tool_call(&self.server, &call, &capture);
             self.write(row, detail)
         });
-        if !written && self.config.mcp.on_write_failure == OnWriteFailure::Refuse {
+        if !written && self.limits().on_write_failure == OnWriteFailure::Refuse {
             return Step::Answer(mcp::refusal(call.raw_id));
         }
         if let Some(id) = call.id {
-            let tool = mcp::tool_name(&self.names.server, &call.tool);
+            let tool = mcp::tool_name(&self.server, &call.tool);
             state.open.insert(id, tool);
         }
         Step::Forward
@@ -173,9 +158,9 @@ impl Recording {
             Ok(Some(reply)) => reply,
             Ok(None) => return,
             Err(error) => {
-                let _ = note_missed_event(&self.home);
+                let _ = note_missed_event(self.journal.home());
                 let message = format!("a line from the server could not be read: {error}");
-                report(&self.home, &message);
+                report(self.journal.home(), &message);
                 return;
             }
         };
@@ -186,7 +171,7 @@ impl Recording {
         let Some(tool) = state.open.remove(&reply.id) else {
             return;
         };
-        if let Some(capture) = self.capture() {
+        if let Some(capture) = self.journal.capture() {
             let (row, detail) = mcp::tool_result(tool, &reply, &capture);
             self.write(row, detail);
         }
@@ -208,52 +193,8 @@ impl Recording {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn capture(&self) -> Option<Capture<'_, AwsLcHmacSha256>> {
-        match new_fingerprint_key() {
-            Ok(key) => Some(Capture {
-                policy: self.config.content,
-                redactor: &self.redactor,
-                mac: &AwsLcHmacSha256,
-                key,
-            }),
-            Err(error) => {
-                let _ = note_missed_event(&self.home);
-                report(&self.home, &format!("row not written: {error}"));
-                None
-            }
-        }
-    }
-
     /// Whether the row is on disk.
     fn write(&self, data: RowData, detail: Option<Detail>) -> bool {
-        let entry = Entry {
-            context: RowContext {
-                timestamp: identity::now(),
-                agent: self.names.agent.clone(),
-                session: self.names.session.clone(),
-                user: self.names.user.clone(),
-                host: self.names.host.clone(),
-                cwd: self.names.cwd.clone(),
-            },
-            data,
-            detail,
-        };
-        let log_config = self.config.log_config(self.config.mcp.write_budget);
-        match EventLog::new(&self.home, &self.keys, log_config).record(&entry) {
-            Ok(recorded) => {
-                if let Some(error) = recorded.detail_error {
-                    let message = format!("text not kept beside the log: {error}");
-                    report(&self.home, &message);
-                }
-                if let AnchorOutcome::Failed(error) = recorded.anchor {
-                    report(&self.home, &format!("anchor not written: {error}"));
-                }
-                true
-            }
-            Err(error) => {
-                report(&self.home, &format!("row not written: {error}"));
-                false
-            }
-        }
+        self.journal.write(data, detail, self.limits().write_budget)
     }
 }
